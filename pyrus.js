@@ -1,4 +1,4 @@
-import { getAccessToken } from "../auth.js";
+import { getAccessToken } from "./auth.js";
 
 export async function pyrusFetch(endpoint, options = {}) {
   const token = await getAccessToken();

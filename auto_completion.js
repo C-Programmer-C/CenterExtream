@@ -1,13 +1,14 @@
 import { pyrusFetch } from "./pyrus.js";
 
-const FORM_ID = 2415975;
-const FILTER_FIELD_ID = 60;
-const TABLE_KGT_ID = 52;
-const TABLE_KGT_COL_ID = 53;
-const TABLE_VMT_ID = 56;
-const TABLE_VMT_COL_ID = 57;
-const CHECKBOX_FIELD_ID = 60;
-
+const FORM_ID = 1263975;
+const FILTER_FIELD_ID = 78;
+const TABLE_KGT_ID = 67;
+const TABLE_KGT_COL_ID = 68;
+const TABLE_VMT_ID = 71;
+const TABLE_VMT_COL_ID = 72;
+const CHECKBOX_FIELD_ID = 78;
+const DIVISION_NUMBER = 7;
+const DIVISION_ID = 12;
 const CATALOG_KGT_ID = 291948;
 const CATALOG_VMT_ID = 291949;
 
@@ -24,7 +25,9 @@ function extractFirstColumnNames(catalogJson) {
 }
 
 async function fetchCatalogFirstColumnNames(catalogId) {
-  const res = await pyrusFetch(`/catalogs/${catalogId}`, { method: "GET" });
+  const url = `/catalogs/${catalogId}`;
+  console.log(`[auto_completion] 🔍 Fetching catalog: ${url}`);
+  const res = await pyrusFetch(url, { method: "GET" });
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`catalog ${catalogId}: ${res.status} ${errText}`);
@@ -37,7 +40,7 @@ function buildKgtTableField(names) {
   return {
     id: TABLE_KGT_ID,
     type: "table",
-    name: "КГТ",
+    name: "План КГТ",
     tooltip: "",
     value: names.map((name, row_id) => ({
       row_id,
@@ -59,7 +62,7 @@ function buildVmtTableField(names) {
   return {
     id: TABLE_VMT_ID,
     type: "table",
-    name: "ВМТ",
+    name: "План ВМТ",
     tooltip: "",
     value: names.map((name, row_id) => ({
       row_id,
@@ -105,7 +108,9 @@ export async function runAutoCompletion({ limit = 200 } = {}) {
     return { tasksTotal: 0, processed: 0, updated: 0, errors: 1 };
   }
 
-  const res = await pyrusFetch(`/forms/${FORM_ID}/register?fld${FILTER_FIELD_ID}=unchecked`, {
+  const url = `/forms/${FORM_ID}/register?fld${FILTER_FIELD_ID}=unchecked&fld${DIVISION_ID}=${DIVISION_NUMBER}`;
+  console.log(`[auto_completion] 🔍 Fetching register: ${url}`);
+  const res = await pyrusFetch(url, {
     method: "GET",
   });
 
