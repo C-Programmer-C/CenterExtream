@@ -56,6 +56,48 @@ function getListNameById(listId) {
   return String(listId);
 }
 
+function isWorkingHour(dateMs) {
+  const date = new Date(dateMs);
+  // Переводим в UTC+4
+  const offset = 4 * 60 * 60 * 1000;
+  const localDate = new Date(date.getTime() + offset);
+  const hours = localDate.getUTCHours();
+  
+  // Рабочее время: с 9:00 до 18:00
+  return hours >= 9 && hours < 18;
+}
+
+function isMonday1000UTC4(dateMs) {
+  const date = new Date(dateMs);
+  // Переводим в UTC+4
+  const offset = 4 * 60 * 60 * 1000;
+  const localDate = new Date(date.getTime() + offset);
+  const dayOfWeek = localDate.getUTCDay(); // 0 = воскресенье, 1 = понедельник
+  const hours = localDate.getUTCHours();
+  
+  return dayOfWeek === 1 && hours === 10; // понедельник в 10:00 UTC+4
+}
+
+function shouldSendRedNotification(redNotifiedAt, nowMs) {
+  const lastNotifiedMs = redNotifiedAt ?? 0;
+  const isFirstNotification = lastNotifiedMs === 0;
+  
+  if (isFirstNotification) {
+    // Первое уведомление - проверяем рабочее время
+    return isWorkingHour(nowMs);
+  } else {
+    // Повторное - раз в неделю по понедельникам в 10:00 UTC+4
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const weekPassed = nowMs - lastNotifiedMs >= weekMs;
+    
+    if (!weekPassed) {
+      return false;
+    }
+    
+    return isMonday1000UTC4(nowMs);
+  }
+}
+
 async function moveTaskToList(taskId, targetListId, { subscribers_removed } = {}) {
   const removed_list_ids = getRemovedListIds(targetListId);
   const added_list_ids = [targetListId];
@@ -162,10 +204,6 @@ async function reconcileTaskLists(taskId, dateStr, db, { nowMs, dayMs, debugComm
   }
 
   if (targetListId === LIST_RED_ID) {
-    const cooldownMs = (typeof notifyCooldownMs === 'number' && notifyCooldownMs > 0) ? notifyCooldownMs : dayMs;
-    const lastNotified = existing?.redNotifiedAt ?? 0;
-    const sinceNotify = nowMs - lastNotified;
-
     const moveRes = await moveTaskToList(taskId, targetListId);
     if (!moveRes.ok) {
       const errText = await moveRes.text();
@@ -177,12 +215,13 @@ async function reconcileTaskLists(taskId, dateStr, db, { nowMs, dayMs, debugComm
       `[CenterExtr] Задача #${taskId}: ⚠️ КРАСНЫЙ СПИСОК | прошло ${daysPassed} дней [> ${yellowMaxDays}] | дата=${dateStr}`
     );
 
-    if (sinceNotify < cooldownMs) {
-      console.log(`[CenterExtr] Задача #${taskId}: уведомление в cooldown (${Math.ceil((cooldownMs - sinceNotify)/1000)}s осталось)`);
+    // Проверяем, нужно ли отправлять уведомление
+    if (!shouldSendRedNotification(existing?.redNotifiedAt, nowMs)) {
+      console.log(`[CenterExtr] Задача #${taskId}: уведомление отложено (неправильное время или cooldown)`);
       db[String(taskId)] = {
         dateStr,
         targetListId,
-        redNotifiedAt: lastNotified,
+        redNotifiedAt: existing?.redNotifiedAt ?? 0,
         updatedAt: new Date().toISOString(),
       };
       await saveDb(db);
@@ -208,9 +247,9 @@ async function reconcileTaskLists(taskId, dateStr, db, { nowMs, dayMs, debugComm
       updatedAt: new Date().toISOString(),
     };
     await saveDb(db);
-    console.log(`[CenterExtr] Задача #${taskId}: ✅ Уведомление отправлено, cooldown на 1 день`);
+    console.log(`[CenterExtr] Задача #${taskId}: ✅ Уведомление отправлено, повтор раз в неделю по понедельникам в 10:00 UTC+4`);
     if (debugComments) {
-      await addDebugComment(taskId, "Задача достигла красного списка — уведомление отправлено, cooldown включен.");
+      await addDebugComment(taskId, "Задача достигла красного списка — уведомление отправлено, повтор раз в неделю.");
     }
     return { ok: true, action: "red" };
   }
